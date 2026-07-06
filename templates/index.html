@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SkyCast | Weather Dashboard</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <style>
+        :root {
+            --primary: #5d87ff;
+            --primary-hover: #4a72e5;
+            --glass: rgba(255, 255, 255, 0.95);
+            --shadow: 0 10px 30px rgba(0,0,0,0.15);
+            --sidebar-width: 260px;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter', sans-serif; }
+        
+        body, html { 
+            height: 100%; 
+            width: 100%;
+            overflow: hidden; 
+            background: #f8fafc; 
+            display: flex; 
+            flex-direction: row; 
+        }
+
+        /* --- AUTH OVERLAY --- */
+        #auth-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #4a72e5 0%, #5d87ff 100%);
+            z-index: 9999; display: flex; justify-content: center; align-items: center;
+            transition: opacity 0.5s ease;
+        }
+        .auth-container { width: 100%; max-width: 400px; text-align: center; padding: 20px; }
+        .logo-section { margin-bottom: 30px; color: white; }
+        .logo-icon {
+            background: rgba(255, 255, 255, 0.2); backdrop-filter: blur(10px);
+            width: 64px; height: 64px; border-radius: 16px;
+            display: flex; justify-content: center; align-items: center;
+            margin: 0 auto 15px; border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        .auth-card { background: var(--glass); padding: 40px 30px; border-radius: 24px; box-shadow: 0 20px 40px rgba(0,0,0,0.2); }
+        .auth-card h2 { color: #1e293b; font-size: 22px; margin-bottom: 8px; }
+        .input-group { position: relative; margin-bottom: 16px; text-align: left; }
+        .input-group i { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94a3b8; }
+        .input-group input {
+            width: 100%; padding: 14px 14px 14px 44px; border: 1px solid #e2e8f0;
+            border-radius: 12px; font-size: 14px; outline: none;
+        }
+        .auth-btn {
+            width: 100%; background: var(--primary); color: white; border: none;
+            padding: 14px; border-radius: 12px; font-size: 16px; font-weight: 500;
+            cursor: pointer; transition: background 0.2s; margin-top: 10px;
+        }
+        .error-msg { color: #ef4444; font-size: 0.85rem; margin-top: 15px; display: none; }
+        .toggle-link { color: var(--primary); cursor: pointer; font-weight: 600; }
+
+        /* --- SIDEBAR LAYOUT (LEFT) --- */
+        .sidebar {
+            width: var(--sidebar-width);
+            height: 100vh;
+            background: #ffffff;
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 16px;
+            z-index: 1010;
+            flex-shrink: 0; 
+        }
+
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-left: 8px;
+            margin-bottom: 32px;
+        }
+        .sidebar-brand-icon {
+            background: var(--primary);
+            color: white;
+            padding: 6px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .sidebar-brand h2 { font-size: 20px; font-weight: 600; color: #1e293b; }
+
+        .sidebar-menu {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex-grow: 1;
+        }
+        .sidebar-item a {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 12px 16px;
+            color: #64748b;
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            border-radius: 12px;
+            transition: all 0.2s ease;
+        }
+        .sidebar-item a:hover { background: #f1f5f9; color: #1e293b; }
+        .sidebar-item.active a {
+            background: linear-gradient(135deg, #5d87ff, #4a72e5);
+            color: white;
+            box-shadow: 0 4px 12px rgba(93, 135, 255, 0.25);
+        }
+
+        .upgrade-card {
+            background: #f4f7ff;
+            border: 1px solid #e0e8ff;
+            border-radius: 16px;
+            padding: 20px 16px;
+            margin-bottom: 24px;
+            text-align: left;
+        }
+        .upgrade-card h4 { color: #1e293b; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+        .upgrade-card p { color: #64748b; font-size: 12px; line-height: 1.5; margin-bottom: 14px; }
+        .upgrade-btn {
+            width: 100%; background: linear-gradient(135deg, #5d87ff, #4a72e5); color: white;
+            border: none; padding: 10px; font-size: 13px; font-weight: 500; border-radius: 10px;
+            cursor: pointer; box-shadow: 0 4px 10px rgba(93, 135, 255, 0.2);
+        }
+
+        /* --- WHATSAPP LOOKALIKE PROFILE STYLING --- */
+        .user-profile-wrapper { position: relative; }
+        .user-profile {
+            display: flex; align-items: center; gap: 12px; padding: 12px 8px;
+            border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;
+        }
+        .whatsapp-avatar-container { 
+            width: 42px; 
+            height: 42px; 
+            border-radius: 50%; 
+            background-color: #dfe5e7; /* Authentic WhatsApp light grey-teal background */
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            color: #ffffff; 
+            flex-shrink: 0;
+            overflow: hidden;
+        }
+        .user-info { flex-grow: 1; overflow: hidden; display: flex; flex-direction: column; }
+        .user-name { font-size: 14px; font-weight: 600; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .user-email { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .profile-more-btn { background: none; border: none; color: #94a3b8; cursor: pointer; padding: 4px; display: flex; align-items: center; border-radius: 6px; }
+        .profile-more-btn:hover { background: #f1f5f9; color: #1e293b; }
+        
+        .profile-dropdown {
+            position: absolute; bottom: calc(100% + 8px); right: 0; width: 100%;
+            background: white; border: 1px solid #e2e8f0; border-radius: 12px;
+            box-shadow: var(--shadow); display: none; flex-direction: column; overflow: hidden; z-index: 1020;
+        }
+        .profile-dropdown.show { display: flex; }
+        .dropdown-item {
+            padding: 12px 16px; font-size: 13px; color: #64748b; display: flex;
+            align-items: center; gap: 10px; background: none; border: none; width: 100%; text-align: left; cursor: pointer;
+        }
+        .dropdown-item:hover { background: #fff1f1; color: #ff4d4d; }
+
+        /* --- MAP DISPLAY AREA (RIGHT) --- */
+        .main-content {
+            flex-grow: 1;
+            position: relative;
+            height: 100vh;
+        }
+        
+        #map { 
+            height: 100% !important; 
+            width: 100% !important; 
+            z-index: 1; 
+        }
+        
+        .search-container { position: absolute; top: 20px; right: 20px; z-index: 1000; width: 300px; }
+        .search-box { 
+            display: flex; align-items: center; background: var(--glass); 
+            backdrop-filter: blur(10px); padding: 10px 18px; 
+            border-radius: 16px; box-shadow: var(--shadow); gap: 12px;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+        .search-box input { border: none; background: transparent; outline: none; flex-grow: 1; font-size: 0.95rem; color: #1e293b; }
+
+        .weather-card { 
+            position: absolute; top: 20px; left: 20px; z-index: 1000; width: 320px; 
+            background: var(--glass); backdrop-filter: blur(10px); border-radius: 24px; 
+            padding: 24px; border: 1px solid rgba(255,255,255,0.3); box-shadow: var(--shadow);
+            transform: translateX(-125%); transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); 
+        }
+        .weather-card.active { transform: translateX(0); }
+        .close-btn { position: absolute; top: 15px; right: 15px; cursor: pointer; color: #64748b; }
+
+        .location-header { display: flex; align-items: center; gap: 8px; font-weight: 600; color: #1e293b; margin-bottom: 5px; }
+        .temp-display { font-size: 2.8rem; font-weight: 300; color: var(--primary); margin: 10px 0; }
+        .weather-desc { color: #64748b; text-transform: capitalize; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+        
+        .weather-details {
+            border-top: 1px solid #e2e8f0;
+            padding-top: 12px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            font-size: 12px;
+            color: #475569;
+        }
+        .detail-item { display: flex; align-items: center; gap: 6px; }
+
+        .predict-btn { 
+            position: absolute; bottom: 30px; right: 30px; z-index: 1000; 
+            background: var(--primary); color: white; border: none; 
+            padding: 18px 32px; border-radius: 50px; font-weight: 600; cursor: pointer; 
+            display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 20px rgba(93, 135, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+<div id="auth-overlay">
+    <div class="auth-container">
+        <div class="logo-section">
+            <div class="logo-icon"><i data-lucide="cloud-sun" color="white" size="32"></i></div>
+            <h1>SkyCast</h1>
+            <p>Welcome to your personal weather tracker</p>
+        </div>
+
+        <div id="login-card" class="auth-card">
+            <h2>Sign In</h2>
+            <div class="input-group">
+                <i data-lucide="mail" size="18"></i>
+                <input type="email" id="login-email" placeholder="Email">
+            </div>
+            <div class="input-group">
+                <i data-lucide="lock" size="18"></i>
+                <input type="password" id="login-pass" placeholder="Password">
+            </div>
+            <button class="auth-btn" id="btn-login">Login</button>
+            <p id="login-error" class="error-msg"></p>
+            <p style="margin-top: 20px; font-size: 13px;">
+                New? <span class="toggle-link" id="to-register">Create Account</span>
+            </p>
+        </div>
+
+        <div id="register-card" class="auth-card" style="display: none;">
+            <h2>Register</h2>
+            <div class="input-group">
+                <i data-lucide="mail" size="18"></i>
+                <input type="email" id="reg-email" placeholder="Email">
+            </div>
+            <div class="input-group">
+                <i data-lucide="lock" size="18"></i>
+                <input type="password" id="reg-pass" placeholder="Password">
+            </div>
+            <button class="auth-btn" id="btn-register">Sign Up</button>
+            <p style="margin-top: 20px; font-size: 13px;">
+                Have an account? <span class="toggle-link" id="to-login">Login</span>
+            </p>
+        </div>
+    </div>
+</div>
+
+<aside class="sidebar">
+    <div class="sidebar-brand">
+        <div class="sidebar-brand-icon"><i data-lucide="cloud-lightning" size="20"></i></div>
+        <h2>SkyCast</h2>
+    </div>
+
+    <ul class="sidebar-menu">
+        <li class="sidebar-item active"><a href="#"><i data-lucide="home" size="18"></i> Dashboard</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="map" size="18"></i> Weather Map</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="map-pin" size="18"></i> Locations</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="cloud" size="18"></i> Forecast</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="history" size="18"></i> History</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="heart" size="18"></i> Favorites</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="bell" size="18"></i> Alerts</a></li>
+        <li class="sidebar-item"><a href="#"><i data-lucide="settings" size="18"></i> Settings</a></li>
+    </ul>
+
+    <div class="upgrade-card">
+        <h4>Upgrade to Pro</h4>
+        <p>Unlock advanced features and forecasts</p>
+        <button class="upgrade-btn">Upgrade Now</button>
+    </div>
+
+    <div class="user-profile-wrapper">
+        <div class="profile-dropdown" id="profileDropdown">
+            <button class="dropdown-item" id="btn-logout">
+                <i data-lucide="log-out" size="16"></i> Sign Out
+            </button>
+        </div>
+        <div class="user-profile">
+            <div class="whatsapp-avatar-container">
+                <i data-lucide="user-round" size="26" stroke-width="1.5"></i>
+            </div>
+            <div class="user-info">
+                <span class="user-name" id="profileName">Loading User...</span>
+                <span class="user-email" id="profileEmail">...</span>
+            </div>
+            <button class="profile-more-btn" id="toggleDropdownBtn">
+                <i data-lucide="more-vertical" size="18"></i>
+            </button>
+        </div>
+    </div>
+</aside>
+
+<main class="main-content">
+    <div class="search-container">
+        <div class="search-box">
+            <i data-lucide="search" size="20" color="#94a3b8"></i>
+            <input type="text" id="citySearch" placeholder="Search city...">
+        </div>
+    </div>
+
+    <div id="weatherCard" class="weather-card">
+        <div class="close-btn" id="closeWeatherBtn">
+            <i data-lucide="x" size="20"></i>
+        </div>
+        <div id="weather-content">
+            <div class="location-header"><i data-lucide="map-pin" size="20"></i><span>Select Location</span></div>
+        </div>
+    </div>
+
+    <button class="predict-btn" id="predictBtn">
+        <i data-lucide="sparkles" size="20"></i> Predict
+    </button>
+
+    <div id="map"></div>
+</main>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyA-sGOVNKiF1lSyQ0oWIhOlxIl6J-kTTAg",
+        authDomain: "sky-cast-weather-predictor.firebaseapp.com",
+        projectId: "sky-cast-weather-predictor",
+        storageBucket: "sky-cast-weather-predictor.firebasestorage.app",
+        messagingSenderId: "649113159544",
+        appId: "1:649113159544:web:540c1cfe35bcdf862faa8d",
+        measurementId: "G-5BMPS9D3VN"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    lucide.createIcons();
+
+    // Map Setup Initializing Sequence
+    const savedPos = JSON.parse(localStorage.getItem('last_coords')) || [13.0827, 80.2707];
+    const mapInstance = L.map('map', { zoomControl: false, doubleClickZoom: false }).setView(savedPos, 11);
+    
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        maxZoom: 19
+    }).addTo(mapInstance);
+    
+    let marker = L.marker(savedPos).addTo(mapInstance);
+
+    mapInstance.on('click', (e) => { 
+        marker.setLatLng(e.latlng); 
+        localStorage.setItem('last_coords', JSON.stringify([e.latlng.lat, e.latlng.lng]));
+    });
+
+    // Auth State Controller Handler Hook
+    onAuthStateChanged(auth, (user) => {
+        const overlay = document.getElementById('auth-overlay');
+        if (user) { 
+            overlay.style.opacity = '0'; 
+            setTimeout(() => {
+                overlay.style.display = 'none';
+                mapInstance.invalidateSize();
+            }, 500); 
+
+            const dynamicEmail = user.email;
+            const parsedName = dynamicEmail.split('@')[0];
+            document.getElementById('profileName').innerText = parsedName.charAt(0).toUpperCase() + parsedName.slice(1);
+            document.getElementById('profileEmail').innerText = dynamicEmail;
+        } else { 
+            overlay.style.display = 'flex'; 
+            overlay.style.opacity = '1'; 
+            document.getElementById('profileName').innerText = "Loading User...";
+            document.getElementById('profileEmail').innerText = "...";
+        }
+    });
+
+    // Login Action Handlers
+    document.getElementById('btn-login').onclick = async () => {
+        const email = document.getElementById('login-email').value;
+        const pass = document.getElementById('login-pass').value;
+        try { await signInWithEmailAndPassword(auth, email, pass); } 
+        catch (e) { const err = document.getElementById('login-error'); err.style.display = 'block'; err.innerText = e.message; }
+    };
+
+    document.getElementById('btn-register').onclick = async () => {
+        const email = document.getElementById('reg-email').value;
+        const pass = document.getElementById('reg-pass').value;
+        try { await createUserWithEmailAndPassword(auth, email, pass); } 
+        catch (e) { alert(e.message); }
+    };
+
+    document.getElementById('btn-logout').onclick = async () => { 
+        try { await signOut(auth); document.getElementById('profileDropdown').classList.remove('show'); } catch (e) { console.error(e); } 
+    };
+
+    // Nominatim Geocode Engine Search Callback Hook
+    document.getElementById('citySearch').onkeypress = (event) => {
+        if(event.key === 'Enter') {
+            const query = event.target.value;
+            if (!query) return;
+            fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}`)
+                .then(res => res.json()).then(data => {
+                    if(data[0]) {
+                        const pos = [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+                        marker.setLatLng(pos);
+                        mapInstance.flyTo(pos, 13);
+                    }
+                });
+        }
+    };
+
+    // Predict Action Request Hook linking to Flask server endpoint
+    document.getElementById('predictBtn').onclick = () => {
+        const lat = marker.getLatLng().lat.toFixed(4);
+        const lon = marker.getLatLng().lng.toFixed(4);
+        const card = document.getElementById('weatherCard');
+        const content = document.getElementById('weather-content');
+        card.classList.add('active');
+        content.innerHTML = `Loading parameters...`;
+        
+        fetch(`/weather?lat=${lat}&lon=${lon}`)
+            .then(res => res.json()).then(data => {
+                if (data.error) {
+                    content.innerHTML = `<div class="location-header">Error: ${data.error}</div>`;
+                    return;
+                }
+                content.innerHTML = `
+                    <div class="location-header"><i data-lucide="map-pin" size="18"></i><b>${data.city || "Selected Area"}</b></div>
+                    <div class="temp-display">${data.temp}°C</div>
+                    <div class="weather-desc"><span>${data.description}</span></div>
+                    <div class="weather-details">
+                        <div class="detail-item"><i data-lucide="thermometer" size="14"></i> Feels: ${data.feels_like}°C</div>
+                        <div class="detail-item"><i data-lucide="droplet" size="14"></i> Humid: ${data.humidity}%</div>
+                        <div class="detail-item" style="grid-column: span 2;"><i data-lucide="wind" size="14"></i> Wind speed: ${data.wind} m/s</div>
+                    </div>
+                `;
+                lucide.createIcons();
+            }).catch(() => {
+                content.innerHTML = `<div class="location-header">Connection failed</div>`;
+            });
+    };
+
+    document.getElementById('closeWeatherBtn').onclick = () => {
+        document.getElementById('weatherCard').classList.remove('active');
+    };
+
+    // User Interactive Layout Interface Popups
+    const toggleBtn = document.getElementById('toggleDropdownBtn');
+    const dropdownMenu = document.getElementById('profileDropdown');
+    toggleBtn.onclick = (e) => { e.stopPropagation(); dropdownMenu.classList.toggle('show'); };
+    document.onclick = () => { dropdownMenu.classList.remove('show'); };
+
+    document.getElementById('to-register').onclick = () => { document.getElementById('login-card').style.display = 'none'; document.getElementById('register-card').style.display = 'block'; };
+    document.getElementById('to-login').onclick = () => { document.getElementById('login-card').style.display = 'block'; document.getElementById('register-card').style.display = 'none'; };
+</script>
+
+</body>
+</html>
